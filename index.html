@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HANDCTRL — Control a website with your bare hands</title>
+<style>
+:root{
+  --bg:#05060f; --panel:rgba(255,255,255,.045); --line:rgba(255,255,255,.09);
+  --ink:#eef2ff; --mut:#8b93b8; --acc:#7c5cff; --acc2:#31e1c4; --warn:#ffb84d; --bad:#ff5d7a;
+  --r:18px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:radial-gradient(1200px 800px at 70% -10%,#1a1240 0%,transparent 60%),radial-gradient(900px 700px at -10% 110%,#06333d 0%,transparent 55%),var(--bg);color:var(--ink);font:16px/1.6 "SF Mono",ui-monospace,Menlo,Consolas,monospace;overflow-x:hidden}
+section{min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:8vh 6vw;gap:1.6rem;position:relative}
+h1{font-size:clamp(2.2rem,7vw,5rem);letter-spacing:.04em;line-height:1.08;text-align:center;
+   background:linear-gradient(90deg,var(--acc2),var(--acc) 55%,#ff7ab8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--mut);text-align:center;max-width:62ch;font-size:.95rem}
+.chips{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:.45rem .95rem;font-size:.8rem;color:var(--mut)}
+.chip b{color:var(--ink)}
+.card{border:1px solid var(--line);background:var(--panel);border-radius:var(--r);padding:1.4rem 1.6rem;backdrop-filter:blur(10px);transition:border-color .18s,transform .18s,box-shadow .18s}
+.card h3{font-size:1rem;letter-spacing:.06em;margin-bottom:.35rem;color:var(--acc2)}
+.card p{font-size:.85rem;color:var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1rem;width:min(960px,92vw)}
+.card:hover,.card.hovered{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc),0 12px 40px -12px rgba(124,92,255,.5);transform:translateY(-3px)}
+section.snapped{outline:2px solid rgba(124,92,255,.25);outline-offset:-6px;border-radius:24px}
+/* status HUD */
+#hud{position:fixed;left:18px;top:18px;z-index:60;border:1px solid var(--line);background:rgba(6,8,20,.7);border-radius:14px;padding:.7rem .95rem;font-size:.78rem;backdrop-filter:blur(12px);min-width:230px}
+#hud .row{display:flex;justify-content:space-between;gap:1rem}
+#hud .k{color:var(--mut)}
+#hud .v{color:var(--acc2);font-weight:700}
+#hud .v.gesture{color:var(--warn)}
+#dotpill{margin-top:.45rem;height:6px;border-radius:6px;background:linear-gradient(90deg,var(--acc2),var(--acc));width:40%;transition:width .3s}
+/* virtual cursor */
+#cursor{position:fixed;z-index:80;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid var(--acc2);border-radius:50%;pointer-events:none;mix-blend-mode:screen;transition:transform .08s ease,opacity .3s;opacity:0}
+#cursor.pinching{width:18px;height:18px;margin:-9px 0 0 -9px;border-color:var(--warn);box-shadow:0 0 18px var(--warn)}
+#cursor .halo{position:absolute;inset:-9px;border:1px dashed rgba(49,225,196,.4);border-radius:50%}
+.ripple{position:fixed;z-index:79;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;border:2px solid var(--warn);animation:rip .5s ease-out forwards;pointer-events:none}
+@keyframes rip{to{transform:scale(6);opacity:0}}
+/* camera panel */
+#camWrap{position:fixed;right:16px;bottom:16px;z-index:60;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:rgba(6,8,20,.8);backdrop-filter:blur(12px)}
+#camWrap .bar{display:flex;align-items:center;gap:.5rem;padding:.4rem .7rem;font-size:.7rem;color:var(--mut)}
+#camWrap .led{width:8px;height:8px;border-radius:50%;background:var(--bad)}
+#camWrap .led.on{background:#4dff88;box-shadow:0 0 8px #4dff88}
+#camWrap .mini{padding:.15rem .5rem;font-size:.62rem;border-radius:8px;background:rgba(255,255,255,.08);color:var(--mut);border:1px solid var(--line);box-shadow:none;letter-spacing:.04em}
+#camWrap .mini:hover{color:var(--ink);filter:none;transform:none;border-color:var(--acc)}
+#camWrap.privacy .cambox #video{opacity:0}   /* privacy mode: black bg + skeleton dots only (video keeps playing for tracking) */
+#camWrap.privacy .cambox{background:#000}
+#video{width:260px;height:195px;display:block;background:#000;transform:scaleX(-1)}
+#overlay{position:absolute;inset:0;pointer-events:none;width:260px;height:195px}
+#startBtn{position:relative;z-index:5}
+button{font:inherit;background:linear-gradient(90deg,var(--acc),#5b8cff);color:#fff;border:0;border-radius:12px;padding:.8rem 1.6rem;cursor:pointer;font-weight:700;letter-spacing:.05em;box-shadow:0 8px 30px -8px rgba(124,92,255,.6);transition:filter .15s,transform .15s}
+button:hover{filter:brightness(1.12);transform:translateY(-2px)}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink);box-shadow:none}
+.banner{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;border:1px solid var(--bad);background:rgba(40,8,16,.85);color:#ffd9e1;padding:.7rem 1.2rem;border-radius:12px;font-size:.8rem;display:none;max-width:80vw;text-align:center}
+.banner.warn{border-color:var(--warn);background:rgba(44,34,6,.85);color:#ffe9c2}
+/* playground widgets */
+.playwrap{display:flex;gap:1.2rem;width:min(880px,92vw);flex-wrap:wrap;justify-content:center}
+.wg{width:270px;user-select:none;touch-action:none;position:relative}
+.wg .grip{position:absolute;right:.8rem;top:.8rem;color:var(--mut);font-size:.7rem;letter-spacing:.1em}
+.wg .big{font-size:2rem;font-weight:800;letter-spacing:.05em}
+.dragging{border-color:var(--warn)!important;box-shadow:0 0 0 1px var(--warn),0 18px 60px -18px rgba(255,184,77,.55)!important;z-index:5}
+.gauge{height:10px;border-radius:8px;background:rgba(255,255,255,.08);margin-top:.8rem;overflow:hidden}
+.gauge>i{display:block;height:100%;width:35%;background:linear-gradient(90deg,var(--acc2),var(--acc));border-radius:8px;transition:width .12s}
+table{border-collapse:collapse;width:min(720px,92vw);font-size:.85rem}
+td,th{border:1px solid var(--line);padding:.55rem .8rem;text-align:left}
+th{color:var(--acc2);letter-spacing:.08em}
+td:first-child{font-size:1.25rem;width:56px}
+#fps{color:var(--mut);font-size:.7rem}
+</style>
+</head>
+<body>
+
+<div id="hud" aria-live="polite">
+  <div class="row"><span class="k">CAMERA</span><span class="v" id="camState">OFF</span></div>
+  <div class="row"><span class="k">HANDS</span><span class="v" id="handState">0</span></div>
+  <div class="row"><span class="k">GESTURE</span><span class="v gesture" id="gesState">—</span></div>
+  <div class="row"><span class="k">FPS</span><span class="v" id="fps">0</span></div>
+  <div id="dotpill"></div>
+</div>
+
+<div id="cursor"><div class="halo"></div></div>
+
+<div id="camWrap">
+  <div class="bar"><span class="led" id="led"></span><span>HANDCAM</span><span style="margin-left:auto" id="fps2"></span><button id="privBtn" class="mini" title="privacy: show only hand skeleton on black">HIDE VIDEO</button></div>
+  <div class="cambox" style="position:relative">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="overlay" width="520" height="390"></canvas>
+  </div>
+  <div style="padding:.6rem .7rem .7rem"><button id="startBtn" style="width:100%;padding:.55rem">ENABLE CAMERA</button></div>
+</div>
+
+<div class="banner" id="banner"></div>
+
+<!-- SECTION 1 : HERO -->
+<section id="s1" class="snapped" data-g="section">
+  <h1>CONTROL THE WEB<br>WITH YOUR BARE&nbsp;HANDS</h1>
+  <p class="sub">A webcam + 21 hand landmarks, tracked 30× a second in your browser. Nothing is uploaded — all inference runs on-device via MediaPipe. Raise your hand to the camera and the site becomes yours.</p>
+  <div class="chips">
+    <span class="chip"><b>👆 point</b> = cursor</span>
+    <span class="chip"><b>🤏 pinch</b> = click / drag</span>
+    <span class="chip"><b>✊ fist</b> = scroll</span>
+    <span class="chip"><b>🖐 swipe</b> = next / previous section</span>
+  </div>
+  <button class="ghost" onclick="document.getElementById('s2').scrollIntoView({behavior:'smooth'})">or just use ↓ mouse — scroll down</button>
+</section>
+
+<!-- SECTION 2 : PLAYGROUND -->
+<section id="s2" data-g="section">
+  <h1 style="font-size:clamp(1.8rem,5vw,3.4rem)">GESTURE PLAYGROUND</h1>
+  <p class="sub">Pinch and hold a widget to drag it around. Quick pinch over a card clicks it.</p>
+  <div class="playwrap">
+    <div class="card wg dragable" data-g="widget" id="wg1"><span class="grip">⠿ PINCH+DRAG</span><h3>SIGNAL STRENGTH</h3><div class="big" id="wg1v" style="color:var(--acc2)">35%</div><div class="gauge"><i id="wg1g" style="width:35%"></i></div></div>
+    <div class="card wg dragable" data-g="widget" id="wg2"><span class="grip">⠿ PINCH+DRAG</span><h3>FUSION CORE</h3><div class="big" id="wg2v" style="color:var(--warn)">OFFLINE</div><p>Quick-pinch me to toggle power.</p></div>
+    <div class="card dragable" data-g="widget" id="wg3"><span class="grip">⠿ PINCH+DRAG</span><h3>REACTOR CARD</h3><p>Free-drag card. Pinch-hold anywhere on it, then move your hand — physics-free, just vibes.</p></div>
+  </div>
+  <div class="grid" style="margin-top:2rem">
+    <div class="card" data-g="card" data-count="0"><h3>CLICK BY PINCH #1</h3><p data-out>pinches registered: 0 — 🤏 over me and release fast.</p></div>
+    <div class="card" data-g="card" data-count="0"><h3>CLICK BY PINCH #2</h3><p data-out>pinches registered: 0 — no mouse required at all.</p></div>
+    <div class="card" data-g="card" data-count="0"><h3>CLICK BY PINCH #3</h3><p data-out>pinches registered: 0 — hover highlight included.</p></div>
+  </div>
+</section>
+
+<!-- SECTION 3 : CHEATSHEET -->
+<section id="s3" data-g="section">
+  <h1 style="font-size:clamp(1.8rem,5vw,3.4rem)">HOW IT READS YOUR HAND</h1>
+  <table>
+    <tr><th>MediaPipe landmark map</th><th>Used for</th></tr>
+    <tr><td>4 + 8</td><td>thumb tip ↔ index tip distance = pinch (click / drag)</td></tr>
+    <tr><td>8</td><td>index fingertip = air-cursor position</td></tr>
+    <tr><td>0,9</td><td>wrist ↔ knuckle span = hand size, normalises pinch threshold</td></tr>
+    <tr><td>8,12,16,20 vs 6,10,14,18</td><td>fingertip above knuckle = finger extended</td></tr>
+    <tr><td>none extended</td><td>fist → vertical scroll by hand height</td></tr>
+    <tr><td>4 fingers + fast Δx</td><td>open-palm swipe → section navigation</td></tr>
+  </table>
+  <p class="sub">Everything runs locally: <code>MediaPipe Tasks-Vision</code> WASM + the <code>hand_landmarker</code> model. No keys, no server, no video ever leaves this page.</p>
+  <div class="chips"><span class="chip" id="modelState">model: idle</span><span class="chip" id="browserState">browser: —</span></div>
+</section>
+
+<script type="module">
+/* ================= HANDCTRL — gesture engine =================
+   Pure logic functions (classify) live here so they can be
+   unit-tested without a camera. Camera path runs in the browser. */
+
+const $=id=>document.getElementById(id);
+const log=err=>{ try{ console.error(err); document.title="JSERR: "+String(err).slice(0,120);}catch(e){} };
+window.addEventListener("error",e=>log(e.message||e));
+
+/* ---------- pure gesture math (tested headlessly) ---------- */
+export function dist2(a,b){const dx=a.x-b.x,dy=a.y-b.y;return Math.sqrt(dx*dx+dy*dy)}
+export function handScale(lm){return Math.max(1e-6,dist2(lm[0],lm[9]))}
+export function pinchRatio(lm){return dist2(lm[4],lm[8])/handScale(lm)}
+export function fingersUp(lm){
+  const up=[];
+  const pairs=[[8,6],[12,10],[16,14],[20,18]];
+  for(const [tip,pip] of pairs) up.push(dist2(lm[tip],lm[0])>dist2(lm[pip],lm[0])*1.05);
+  up.push(false); // thumb simplified: not used for palm/fist classification
+  return up;
+}
+export function isOpenPalm(lm){const f=fingersUp(lm);return f[0]&&f[1]&&f[2]&&f[3]&&pinchRatio(lm)>0.60} // wide thumb-index gap = real open palm
+export function isFist(lm){const f=fingersUp(lm);return !f[0]&&!f[1]&&!f[2]&&!f[3]&&pinchRatio(lm)>0.25}
+export function classify(lm,state){ // returns {type: PINCH_ON|PINCH_OFF|FIST_ON|FIST_OFF|PALM_ON|PALM_OFF|NONE, pinch, palm, fist, pr}
+  const pr=pinchRatio(lm);
+  const wasIn=state.pinchIn;
+  const inNow=wasIn ? pr<0.45 : pr<0.30;   // hysteresis: ON <0.30, release only >0.45 (real hands: pinch ~0.1-0.3, open ~0.6-1.0)
+  const palm=isOpenPalm(lm), fist=isFist(lm);
+  const out={pr,pinch:inNow,palm,fist,type:"NONE"};
+  if(inNow&&!wasIn){out.type="PINCH_ON"}
+  else if(!inNow&&wasIn){out.type="PINCH_OFF"}
+  else if(fist&&!state.wasFist){out.type="FIST_ON"}
+  else if(!fist&&state.wasFist){out.type="FIST_OFF"}
+  else if(palm&&!state.wasPalm){out.type="PALM_ON"}
+  else if(!palm&&state.wasPalm){out.type="PALM_OFF"}
+  state.pinchIn=inNow;state.wasFist=fist;state.wasPalm=palm;
+  return out;
+}
+export function syntheticHand(opts){ // build 21 landmarks for tests (realistic proportions, handScale≈0.23)
+  const L=(x,y)=>({x,y});
+  const lm=[
+    L(.50,.90),                     // 0 wrist
+    L(.40,.78),L(.38,.64),L(.36,.56),L(.33,.52),  // thumb 1-4 (open: abducted away from index)
+    L(.50,.62),L(.50,.48),L(.50,.40),L(.50,.32),  // index 5-8
+    L(.56,.60),L(.56,.44),L(.56,.33),L(.56,.24),  // middle 9-12
+    L(.62,.62),L(.62,.47),L(.62,.36),L(.62,.28),  // ring 13-16
+    L(.68,.65),L(.68,.51),L(.68,.41),L(.68,.33)   // pinky 17-20
+  ];
+  if(opts.pinch){lm[8]=L(.46,.36);lm[4]=L(.46,.34)} // thumb+index tips meet (pr≈0.10)
+  return lm;
+}
+
+/* ---------- dom refs ---------- */
+const video=$("video"),overlay=$("overlay"),octx=overlay.getContext("2d");
+const cursor=$("cursor"),banner=$("banner");
+const camState=$("camState"),handState=$("handState"),gesState=$("gesState"),fpsEl=$("fps"),fps2=$("fps2"),led=$("led");
+$("browserState").textContent="browser: "+navigator.userAgent.slice(-14);
+
+function say(msg,kind){banner.textContent=msg;banner.style.display="block";banner.className="banner"+(kind==="warn"?" warn":"")}
+const hideBanner=()=>banner.style.display="none";
+
+/* stream-geometry adapter: box + canvas follow the REAL stream aspect
+   (Mac/phone cams are often 16:9; portrait when the phone rotates) */
+function fitCam(){
+  const vw=video.videoWidth||640, vh=video.videoHeight||480;
+  const h=260*vh/vw;
+  video.style.height=overlay.style.height=h+"px";
+  overlay.width=vw; overlay.height=vh;
+}
+video.addEventListener("loadedmetadata",fitCam);
+video.addEventListener("resize",fitCam);
+
+/* ---------- wiring ---------- */
+let landmarker=null,rafId=0,started=false;
+let lastVideoTime=-1,frames=0,fpsT=performance.now();
+const gstate={pinchIn:false,wasFist:false,wasPalm:false};
+let pinchT0=0,pinchStartPos=null,dragging=null,dragOff=[0,0];
+let fistPrev=null,swipeT=0,swipeDir=0,swipeFrames=0;
+let cursorPos={x:innerWidth/2,y:innerHeight/2},hovered=null;
+
+function showCursor(){cursor.style.opacity=1}
+function placeCursor(x,y){cursor.style.left=x+"px";cursor.style.top=y+"px"}
+function ripple(x,y){const r=document.createElement("div");r.className="ripple";r.style.left=x+"px";r.style.top=y+"px";document.body.appendChild(r);setTimeout(()=>r.remove(),550)}
+
+function setHover(el){
+  if(hovered&&hovered!==el)hovered.classList.remove("hovered");
+  hovered=el;
+  if(el)el.classList.add("hovered");
+}
+function pinchClick(x,y){
+  const el=document.elementFromPoint(x,y);
+  const t=el&&el.closest('[data-g="card"],[data-g="widget"],button,.chip');
+  ripple(x,y);
+  if(!t)return;
+  if(t.tagName==="BUTTON"){t.click();return}
+  if(t.dataset.count!==undefined){
+    t.dataset.count=+t.dataset.count+1;
+    t.querySelector("[data-out]").textContent="pinches registered: "+t.dataset.count+" — 🤏 works!";
+  }else if(t.id==="wg2"){
+    const on=t.querySelector("#wg2v").textContent!=="ONLINE";
+    t.querySelector("#wg2v").textContent=on?"ONLINE":"OFFLINE";
+    t.querySelector("#wg2v").style.color=on?"#4dff88":"var(--warn)";
+  }
+}
+function startDrag(x,y,el){
+  dragging=el;el.classList.add("dragging");
+  const r=el.getBoundingClientRect();
+  dragOff=[x-r.left,y-r.top];
+}
+function moveDrag(x,y){
+  if(!dragging)return;
+  dragging.style.position="fixed";
+  dragging.style.left=(x-dragOff[0])+"px";
+  dragging.style.top=(y-dragOff[1])+"px";
+}
+function endDrag(){if(dragging){dragging.classList.remove("dragging");dragging=null}}
+
+function navSection(dir){
+  const secs=[...document.querySelectorAll("section")];
+  const cur=secs.findIndex(s=>{const r=s.getBoundingClientRect();return r.top>-innerHeight*.5&&r.bottom>innerHeight*.5});
+  const next=Math.max(0,Math.min(secs.length-1,(cur<0?0:cur)+dir));
+  window.__NAVLOG=[dir,cur,next,scrollY]; // debug
+  secs[next].scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+function onUpdate(lms){
+  handState.textContent=String(lms.length);
+  if(!lms.length){gesState.textContent="—";setHover(null);endDrag();gstate.pinchIn=false;gstate.wasFist=false;gstate.wasPalm=false;return}
+  const lm=lms[0];
+  const ev=classify(lm,gstate);
+  drawPinchIn=ev.pinch;
+  // cursor = index fingertip (or pinch mid), mirrored
+  const pt=ev.pinch?{x:(lm[4].x+lm[8].x)/2,y:(lm[4].y+lm[8].y)/2}:{x:lm[8].x,y:lm[8].y};
+  const tx=(1-pt.x)*innerWidth,ty=pt.y*innerHeight;
+  cursorPos.x+= (tx-cursorPos.x)*0.35; cursorPos.y+=(ty-cursorPos.y)*0.35;
+  showCursor();placeCursor(cursorPos.x,cursorPos.y);
+
+  // hover target
+  if(!ev.pinch){
+    const el=document.elementFromPoint(cursorPos.x,cursorPos.y);
+    setHover(el&&el.closest('[data-g="card"],[data-g="widget"]'));
+  } else setHover(null);
+
+  const now=performance.now();
+  if(ev.type==="PINCH_ON"){pinchT0=now;pinchStartPos=[cursorPos.x,cursorPos.y]}
+  if(ev.pinch){
+    const el=document.elementFromPoint(pinchStartPos?pinchStartPos[0]:cursorPos.x,pinchStartPos?pinchStartPos[1]:cursorPos.y);
+    const grab=el&&el.closest(".dragable");
+    window.__HANDCTRL.__pinchEl=grab?(grab.id||"widget"):("no:"+((el&&el.className)||String(el)).toString().slice(0,36)); // debug
+    if(!dragging&&grab&&now-pinchT0>320&&(!pinchStartPos||Math.hypot(cursorPos.x-pinchStartPos[0],cursorPos.y-pinchStartPos[1])<60)){startDrag(pinchStartPos[0],pinchStartPos[1],grab)}
+    if(dragging)moveDrag(cursorPos.x,cursorPos.y);
+  }
+  if(ev.type==="PINCH_OFF"){
+    const held=now-pinchT0,moved=pinchStartPos?Math.hypot(cursorPos.x-pinchStartPos[0],cursorPos.y-pinchStartPos[1]):999;
+    const cx=pinchStartPos?pinchStartPos[0]:cursorPos.x,cy=pinchStartPos?pinchStartPos[1]:cursorPos.y;
+    if(held<350&&moved<70)pinchClick(cx,cy);
+    endDrag();
+  }
+  // fist scroll
+  if(ev.type==="FIST_ON"){fistPrev=lm[9].y}
+  if(ev.fist&&fistPrev!=null){
+    const dy=(lm[9].y-fistPrev);
+    scrollBy({top:dy*1400,behavior:"instant"});   // bypass CSS smooth — hand scroll must be immediate
+    fistPrev=lm[9].y;
+    gesState.textContent="✊ SCROLL";return;
+  }
+  // palm swipe (guarded: must not be pinching — avoids drag/nav conflict)
+  if(ev.palm&&!ev.pinch){
+    if(lastPtForSwipe==null)lastPtForSwipe=pt;
+    const dx=pt.x-lastPtForSwipe.x;
+    if(Math.abs(dx)>0.012&&Math.sign(dx)!==0){swipeFrames++;swipeDir=Math.sign(dx)}
+    else swipeFrames=Math.max(0,swipeFrames-1);
+    lastPtForSwipe=pt;
+    if(swipeFrames>=3&&now-swipeT>900){
+      navSection(swipeDir>0?1:-1);
+      swipeT=now;swipeFrames=0;
+      gesState.textContent=swipeDir>0?"🖐 NEXT →":"← PREV 🖐";return;
+    }
+  } else {lastPtForSwipe=null;swipeFrames=0}
+  gesState.textContent=ev.pinch?"🤏 PINCH":ev.fist?"✊ FIST":ev.palm?"🖐 PALM":"👆 POINT";
+}
+let lastPtForSwipe=null;
+let drawPinchIn=false;   // set by onUpdate; drawHands must NOT re-run classify (side-effect free drawing)
+
+function drawHands(lms){
+  const w=overlay.width,h=overlay.height;
+  octx.clearRect(0,0,w,h);
+  octx.save();octx.translate(w,0);octx.scale(-1,1); // mirror to match video
+  const CONN=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+  for(const lm of lms){
+    octx.strokeStyle="rgba(124,92,255,.9)";octx.lineWidth=2;
+    for(const [a,b] of CONN){octx.beginPath();octx.moveTo(lm[a].x*w,lm[a].y*h);octx.lineTo(lm[b].x*w,lm[b].y*h);octx.stroke()}
+    octx.fillStyle="#31e1c4";
+    for(const p of lm){octx.beginPath();octx.arc(p.x*w,p.y*h,3.2,0,7);octx.fill()}
+    // pinch line
+    if(drawPinchIn){octx.strokeStyle="#ffb84d";octx.lineWidth=3;octx.beginPath();octx.moveTo(lm[4].x*w,lm[4].y*h);octx.lineTo(lm[8].x*w,lm[8].y*h);octx.stroke()}
+  }
+  octx.restore();
+}
+
+async function start(){
+  if(started)return;started=true;
+  $("startBtn").disabled=true;$("startBtn").textContent="LOADING MODEL…";
+  $("modelState").textContent="model: loading…";camState.textContent="…";led.classList.add("on");
+  try{
+    let vision;
+    try{ vision=await import("./vendor/vision_bundle.mjs"); }
+    catch(e1){ vision=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14"); }
+    try{
+      const fileset=await vision.FilesetResolver.forVisionTasks("./vendor/");
+      landmarker=await vision.HandLandmarker.createFromOptions(fileset,{
+        baseOptions:{modelAssetPath:"./vendor/hand_landmarker.task",delegate:"GPU"},
+        runningMode:"VIDEO",numHands:2,minHandDetectionConfidence:0.5,minTrackingConfidence:0.5
+      });
+    }catch(e2){
+      vision=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14");
+      const fileset=await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+      landmarker=await vision.HandLandmarker.createFromOptions(fileset,{
+        baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1",delegate:"GPU"},
+        runningMode:"VIDEO",numHands:2,minHandDetectionConfidence:0.5,minTrackingConfidence:0.5
+      });
+    }
+    $("modelState").textContent="model: ready";
+  }catch(err){
+    log(err);$("modelState").textContent="model: FAILED";
+    say("Model failed to load (offline? blocked CDN?). Mouse still works.","warn");
+    $("startBtn").disabled=false;$("startBtn").textContent="RETRY";started=false;led.classList.remove("on");return;
+  }
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:"user"}});
+    video.srcObject=stream;await video.play();
+    fitCam();
+    camState.textContent="ON";hideBanner();
+  }catch(err){
+    console.error(err);camState.textContent="DENIED";led.classList.remove("on");
+    say("Camera permission denied / unavailable. Allow camera access in the browser bar, then press ENABLE CAMERA again.","warn");
+    $("startBtn").disabled=false;$("startBtn").textContent="RETRY";started=false;return;
+  }
+  $("startBtn").textContent="RUNNING";
+  const loop=()=>{
+    rafId=requestAnimationFrame(loop);
+    if(video.readyState>=2){
+      const now=performance.now();
+      if(video.currentTime!==lastVideoTime){
+        lastVideoTime=video.currentTime;
+        let lms=[];try{lms=landmarker.detectForVideo(video,now).landmarks||[]}catch(e){log(e)}
+        onUpdate(lms);drawHands(lms);
+        frames++;if(now-fpsT>1000){const f=Math.round(frames*1000/(now-fpsT));fpsEl.textContent=f;fps2.textContent=f+"fps";frames=0;fpsT=now}
+      }
+    }
+  };
+  loop();
+}
+
+/* privacy toggle: hide camera video, show only the hand skeleton on black */
+const camWrap=$("camWrap"),privBtn=$("privBtn");
+function setPrivacy(on){
+  camWrap.classList.toggle("privacy",on);
+  privBtn.textContent=on?"SHOW VIDEO":"HIDE VIDEO";
+  try{localStorage.setItem("handctrl_privacy",on?"1":"0")}catch(e){}
+}
+privBtn.addEventListener("click",()=>setPrivacy(!camWrap.classList.contains("privacy")));
+try{setPrivacy(localStorage.getItem("handctrl_privacy")==="1")}catch(e){}
+
+$("startBtn").addEventListener("click",start);
+placeCursor(cursorPos.x,cursorPos.y);
+window.__HANDCTRL={onUpdate,classify,syntheticHand,cursorPos,gstate}; // test hook (harmless in prod)
+
+/* mouse fallback sanity */
+document.querySelectorAll("section")[0].addEventListener("dblclick",()=>scrollBy({top:innerHeight}));
+</script>
+</body>
+</html>
