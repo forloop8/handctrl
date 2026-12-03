@@ -48,7 +48,8 @@ section.snapped{outline:2px solid rgba(124,92,255,.25);outline-offset:-6px;borde
 #camWrap .mini:hover{color:var(--ink);filter:none;transform:none;border-color:var(--acc)}
 #camWrap.privacy .cambox #video{opacity:0}   /* privacy mode: black bg + skeleton dots only (video keeps playing for tracking) */
 #camWrap.privacy .cambox{background:#000}
-#video{width:260px;height:195px;display:block;background:#000;transform:scaleX(-1)}
+#video{width:260px;height:195px;display:block;background:#000}
+#camWrap.mir #video{transform:scaleX(-1)}   /* mirror only the FRONT camera (selfie view); back cam shows the world as-is */
 #overlay{position:absolute;inset:0;pointer-events:none;width:260px;height:195px}
 #startBtn{position:relative;z-index:5}
 button{font:inherit;background:linear-gradient(90deg,var(--acc),#5b8cff);color:#fff;border:0;border-radius:12px;padding:.8rem 1.6rem;cursor:pointer;font-weight:700;letter-spacing:.05em;box-shadow:0 8px 30px -8px rgba(124,92,255,.6);transition:filter .15s,transform .15s}
@@ -84,7 +85,7 @@ td:first-child{font-size:1.25rem;width:56px}
 
 <div id="cursor"><div class="halo"></div></div>
 
-<div id="camWrap">
+<div id="camWrap" class="mir">   <!-- starts FRONT: mirrored selfie view -->
   <div class="bar"><span class="led" id="led"></span><span>HANDCAM</span><span style="margin-left:auto" id="fps2"></span><button id="objBtn" class="mini">DETECT OFF</button><button id="camBtn" class="mini" title="switch front / back camera">CAM FRONT</button><button id="privBtn" class="mini" title="privacy: show only hand skeleton on black">HIDE VIDEO</button></div>
   <div class="cambox" style="position:relative">
     <video id="video" autoplay playsinline muted></video>
@@ -272,9 +273,10 @@ function onUpdate(lms){
   const lm=lms[0];
   const ev=classify(lm,gstate);
   drawPinchIn=ev.pinch;
-  // cursor = index fingertip (or pinch mid), mirrored
+  const MIR=facing==="user";            // front cam displayed mirrored; back cam as-is
+  // cursor = index fingertip (or pinch mid), x mapped in SCREEN space
   const pt=ev.pinch?{x:(lm[4].x+lm[8].x)/2,y:(lm[4].y+lm[8].y)/2}:{x:lm[8].x,y:lm[8].y};
-  const tx=(1-pt.x)*innerWidth,ty=pt.y*innerHeight;
+  const tx=(MIR?1-pt.x:pt.x)*innerWidth,ty=pt.y*innerHeight;
   cursorPos.x+= (tx-cursorPos.x)*0.35; cursorPos.y+=(ty-cursorPos.y)*0.35;
   showCursor();placeCursor(cursorPos.x,cursorPos.y);
 
@@ -307,10 +309,11 @@ function onUpdate(lms){
     fistPrev=lm[9].y;
     gesState.textContent="✊ SCROLL";return;
   }
-  // palm swipe (guarded: must not be pinching — avoids drag/nav conflict)
+  // palm swipe (guarded: must not be pinching — avoids drag/nav conflict); direction in SCREEN space
   if(ev.palm&&!ev.pinch){
     if(lastPtForSwipe==null)lastPtForSwipe=pt;
-    const dx=pt.x-lastPtForSwipe.x;
+    const dxRaw=pt.x-lastPtForSwipe.x;
+    const dx=MIR?-dxRaw:dxRaw;                       // screen-space: hand on-screen right = +
     if(Math.abs(dx)>0.012&&Math.sign(dx)!==0){swipeFrames++;swipeDir=Math.sign(dx)}
     else swipeFrames=Math.max(0,swipeFrames-1);
     lastPtForSwipe=pt;
@@ -328,7 +331,7 @@ let drawPinchIn=false;   // set by onUpdate; drawHands must NOT re-run classify 
 function drawHands(lms){
   const w=overlay.width,h=overlay.height;
   octx.clearRect(0,0,w,h);
-  octx.save();octx.translate(w,0);octx.scale(-1,1); // mirror to match video
+  octx.save();if(facing==="user"){octx.translate(w,0);octx.scale(-1,1)} // mirror only when the DISPLAY mirrors
   const CONN=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
   for(const lm of lms){
     octx.strokeStyle="rgba(124,92,255,.9)";octx.lineWidth=2;
@@ -415,7 +418,7 @@ function drawObjects(dets){
   if(!dets||!dets.length)return;
   const w=overlay.width,h=overlay.height;
   const vw=video.videoWidth||1,vh=video.videoHeight||1;
-  octx.save();octx.translate(w,0);octx.scale(-1,1);   // same mirror as hands
+  octx.save();if(facing==="user"){octx.translate(w,0);octx.scale(-1,1)}   // same mirror state as hands
   octx.lineWidth=2.5;
   octx.font="700 13px ui-monospace,monospace";
   for(const d of dets){
@@ -479,12 +482,13 @@ async function switchCam(){
   camBtn.disabled=true;
   try{
     await openStream();
+    camWrap.classList.toggle("mir",facing==="user");
     camState.textContent="ON";led.classList.add("on");hideBanner();
   }catch(err){
     console.error(err);
     facing=prev;
     camBtn.textContent="CAM "+(facing==="user"?"FRONT":"BACK");
-    try{await openStream();say("No rear camera on this device — switched back to FRONT.","warn");}
+    try{await openStream();camWrap.classList.toggle("mir",facing==="user");say("No rear camera on this device — switched back to FRONT.","warn");}
     catch(e2){console.error(e2);camState.textContent="DENIED";led.classList.remove("on");say("Camera unavailable. Allow access and press RETRY.","warn");started=false;$("startBtn").textContent="RETRY";$("startBtn").disabled=false;}
   }
   camBtn.disabled=false;camBusy=false;
