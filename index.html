@@ -85,7 +85,7 @@ td:first-child{font-size:1.25rem;width:56px}
 <div id="cursor"><div class="halo"></div></div>
 
 <div id="camWrap">
-  <div class="bar"><span class="led" id="led"></span><span>HANDCAM</span><span style="margin-left:auto" id="fps2"></span><button id="objBtn" class="mini">DETECT OFF</button><button id="privBtn" class="mini" title="privacy: show only hand skeleton on black">HIDE VIDEO</button></div>
+  <div class="bar"><span class="led" id="led"></span><span>HANDCAM</span><span style="margin-left:auto" id="fps2"></span><button id="objBtn" class="mini">DETECT OFF</button><button id="camBtn" class="mini" title="switch front / back camera">CAM FRONT</button><button id="privBtn" class="mini" title="privacy: show only hand skeleton on black">HIDE VIDEO</button></div>
   <div class="cambox" style="position:relative">
     <video id="video" autoplay playsinline muted></video>
     <canvas id="overlay" width="520" height="390"></canvas>
@@ -370,9 +370,7 @@ async function start(){
     $("startBtn").disabled=false;$("startBtn").textContent="RETRY";started=false;led.classList.remove("on");return;
   }
   try{
-    const stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:"user"}});
-    video.srcObject=stream;await video.play();
-    fitCam();
+    await openStream();
     camState.textContent="ON";hideBanner();
   }catch(err){
     console.error(err);camState.textContent="DENIED";led.classList.remove("on");
@@ -411,7 +409,7 @@ async function start(){
 /* privacy toggle: hide camera video, show only the hand skeleton on black */
 const camWrap=$("camWrap"),privBtn=$("privBtn");
 /* object detection mode — offline EfficientDet-Lite0, COCO 80 classes (apple, cup, cell phone…) */
-const objBtn=$("objBtn"),objStateEl=$("objState");
+const objBtn=$("objBtn"),objStateEl=$("objState"),camBtn=$("camBtn");
 let objDet=null,objOn=false,lastObjT=0,lastDets=[];
 function drawObjects(dets){
   if(!dets||!dets.length)return;
@@ -463,6 +461,35 @@ objBtn.addEventListener("click",async()=>{
     say("Object model failed to load — reload the page (vendor files missing?).","warn");
   }finally{objBtn.disabled=false}
 });
+
+/* camera facing switch: user ↔ environment (back cam). Desktop without a rear
+   camera falls back to the previous one and warns. */
+let facing="user",camBusy=false;
+async function openStream(){
+  if(video.srcObject)video.srcObject.getTracks().forEach(t=>t.stop());
+  const stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:{ideal:facing}}});
+  video.srcObject=stream;await video.play();
+  fitCam();
+}
+async function switchCam(){
+  if(camBusy)return;camBusy=true;
+  const prev=facing;
+  facing=(facing==="user")?"environment":"user";
+  camBtn.textContent="CAM "+(facing==="user"?"FRONT":"BACK");
+  camBtn.disabled=true;
+  try{
+    await openStream();
+    camState.textContent="ON";led.classList.add("on");hideBanner();
+  }catch(err){
+    console.error(err);
+    facing=prev;
+    camBtn.textContent="CAM "+(facing==="user"?"FRONT":"BACK");
+    try{await openStream();say("No rear camera on this device — switched back to FRONT.","warn");}
+    catch(e2){console.error(e2);camState.textContent="DENIED";led.classList.remove("on");say("Camera unavailable. Allow access and press RETRY.","warn");started=false;$("startBtn").textContent="RETRY";$("startBtn").disabled=false;}
+  }
+  camBtn.disabled=false;camBusy=false;
+}
+camBtn.addEventListener("click",switchCam);
 
 $("startBtn").addEventListener("click",start);
 placeCursor(cursorPos.x,cursorPos.y);
