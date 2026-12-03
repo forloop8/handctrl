@@ -31,7 +31,15 @@ Must be served over http(s) (localhost is fine); `file://` blocks ES modules + c
 ## Files
 
 - `index.html` — the whole site (HUD, virtual cursor, gesture engine, MediaPipe glue)
-- `vendor/` — MediaPipe tasks-vision (JS+WASM) + `hand_landmarker.task` model (~28 MB), so it works fully offline; CDN is the fallback if vendor is missing
+- `vendor/` — MediaPipe tasks-vision (JS+WASM) + `hand_landmarker.task` (~7.8MB) + `efficientdet_lite0.tflite` object detector (~13.8MB, COCO 80 classes: apple, cup, cell phone…) — works fully offline; CDN is the fallback if vendor is missing
+
+## Object detection (◉ DETECT)
+
+Toggle the DETECT button on the camera bar: EfficientDet-Lite0 runs on the same
+video at ~6-7 Hz, drawing amber boxes with `LABEL xx%` (mirrored to match the
+preview). Bounding boxes auto-normalise whether the runtime returns normalized
+or pixel coordinates. Toggle off clears the overlay (and keeps the hand
+landmarker untouched).
 
 ## Engine notes
 
